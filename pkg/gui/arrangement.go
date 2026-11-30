@@ -56,7 +56,7 @@ func (gui *Gui) getWindowDimensions(informationStr string, appStatus string) map
 			{
 				Direction: boxlayout.COLUMN,
 				Size:      infoSectionSize,
-				Children:  gui.infoSectionChildren(informationStr, appStatus),
+				Children:  gui.infoSectionChildren(width, informationStr, appStatus),
 			},
 		},
 	}
@@ -87,14 +87,16 @@ func (gui *Gui) getMidSectionWeights() (int, int) {
 	return sideSectionWeight, mainSectionWeight
 }
 
-func (gui *Gui) infoSectionChildren(informationStr string, appStatus string) []*boxlayout.Box {
+func (gui *Gui) infoSectionChildren(width int, informationStr string, appStatus string) []*boxlayout.Box {
 	result := []*boxlayout.Box{}
+	statusWidth := 0
 
 	if len(appStatus) > 0 {
+		statusWidth = runewidth.StringWidth(appStatus) + runewidth.StringWidth(INFO_SECTION_PADDING)
 		result = append(result,
 			&boxlayout.Box{
 				Window: "appStatus",
-				Size:   runewidth.StringWidth(appStatus) + runewidth.StringWidth(INFO_SECTION_PADDING),
+				Size:   statusWidth,
 			},
 		)
 	}
@@ -112,6 +114,11 @@ func (gui *Gui) infoSectionChildren(informationStr string, appStatus string) []*
 		}...)
 	}
 
+	informationWidth := runewidth.StringWidth(INFO_SECTION_PADDING) + runewidth.StringWidth(utils.Decolorise(informationStr))
+	if gui.DockerCommand.ContextName != "" {
+		// Keep at least one column for the options panel when the context name is long.
+		informationWidth = min(informationWidth, max(1, width-statusWidth-1))
+	}
 	result = append(result,
 		[]*boxlayout.Box{
 			{
@@ -120,8 +127,7 @@ func (gui *Gui) infoSectionChildren(informationStr string, appStatus string) []*
 			},
 			{
 				Window: "information",
-				// unlike appStatus, informationStr has various colors so we need to decolorise before taking the length
-				Size: runewidth.StringWidth(INFO_SECTION_PADDING) + runewidth.StringWidth(utils.Decolorise(informationStr)),
+				Size:   informationWidth,
 			},
 		}...,
 	)

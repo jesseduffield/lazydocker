@@ -2,12 +2,67 @@ package commands
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 
+	cliconfig "github.com/docker/cli/cli/config"
+	ddocker "github.com/docker/cli/cli/context/docker"
+	ctxstore "github.com/docker/cli/cli/context/store"
 	"github.com/docker/docker/client"
 	"github.com/jesseduffield/lazydocker/pkg/config"
 	"github.com/stretchr/testify/assert"
 )
+
+func TestDetermineDockerHostContextName(t *testing.T) {
+	dir := t.TempDir()
+	previousDir := cliconfig.Dir()
+	cliconfig.SetDir(dir)
+	t.Cleanup(func() { cliconfig.SetDir(previousDir) })
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"currentContext":"saved"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	storeConfig := ctxstore.NewConfig(
+		func() interface{} { return &ddocker.EndpointMeta{} },
+		ctxstore.EndpointTypeGetter(ddocker.DockerEndpoint, func() interface{} { return &ddocker.EndpointMeta{} }),
+	)
+	store := ctxstore.New(cliconfig.ContextStoreDir(), storeConfig)
+	for name, host := range map[string]string{
+		"saved": "tcp://saved.fixture:2375",
+		"ssh":   "ssh://remote.fixture",
+		"alias": "",
+	} {
+		if err := store.CreateOrUpdate(ctxstore.Metadata{
+			Name: name,
+			Endpoints: map[string]interface{}{
+				ddocker.DockerEndpoint: ddocker.EndpointMeta{Host: host},
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, test := range []struct {
+		name, envHost, envContext, wantHost, wantContext string
+	}{
+		{"saved context", "", "", "tcp://saved.fixture:2375", "saved"},
+		{"SSH context override", "", "ssh", "ssh://remote.fixture", "ssh"},
+		{"explicit host", "tcp://direct.fixture:2375", "ssh", "tcp://direct.fixture:2375", ""},
+		{"default context", "", "default", defaultDockerHost, ""},
+		{"named default endpoint", "", "alias", defaultDockerHost, "alias"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv(dockerHostEnvKey, test.envHost)
+			t.Setenv("DOCKER_CONTEXT", test.envContext)
+			host, name, err := determineDockerHost()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if host != test.wantHost || name != test.wantContext {
+				t.Fatalf("got host %q and context %q, want %q and %q", host, name, test.wantHost, test.wantContext)
+			}
+		})
+	}
+}
 
 // TestNewDockerClientVersionNegotiation verifies that newDockerClient allows
 // API version negotiation even when DOCKER_API_VERSION is set.
