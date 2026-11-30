@@ -40,6 +40,7 @@ type DockerCommand struct {
 	Tr                     *i18n.TranslationSet
 	Config                 *config.AppConfig
 	Client                 *client.Client
+	ContextName            string
 	InDockerComposeProject bool
 	// LocalProjectName is the compose project name for the directory where lazydocker was launched.
 	LocalProjectName string
@@ -101,7 +102,7 @@ func newDockerClient(dockerHost string) (*client.Client, error) {
 
 // NewDockerCommand it runs docker commands
 func NewDockerCommand(log *logrus.Entry, osCommand *OSCommand, tr *i18n.TranslationSet, config *config.AppConfig, errorChan chan error) (*DockerCommand, error) {
-	dockerHost, err := determineDockerHost()
+	dockerHost, contextName, err := determineDockerHost()
 	if err != nil {
 		ogLog.Printf("> could not determine host %v", err)
 	}
@@ -136,6 +137,7 @@ func NewDockerCommand(log *logrus.Entry, osCommand *OSCommand, tr *i18n.Translat
 		Tr:                     tr,
 		Config:                 config,
 		Client:                 cli,
+		ContextName:            contextName,
 		ErrorChan:              errorChan,
 		InDockerComposeProject: true,
 		Closers:                []io.Closer{tunnelCloser},
@@ -523,23 +525,21 @@ func (c *DockerCommand) DockerComposeConfigForProject(project *Project) string {
 	return output
 }
 
-// determineDockerHost tries to the determine the docker host that we should connect to
-// in the following order of decreasing precedence:
+// determineDockerHost returns the host and the selected non-default context name, if any.
+// Hosts are resolved in order of decreasing precedence:
 //   - value of "DOCKER_HOST" environment variable
 //   - host retrieved from the current context (specified via DOCKER_CONTEXT)
 //   - "default docker host" for the host operating system, otherwise
-func determineDockerHost() (string, error) {
-	// If the docker host is explicitly set via the "DOCKER_HOST" environment variable,
-	// then its a no-brainer :shrug:
-	if os.Getenv("DOCKER_HOST") != "" {
-		return os.Getenv("DOCKER_HOST"), nil
+func determineDockerHost() (string, string, error) {
+	if host := os.Getenv(dockerHostEnvKey); host != "" {
+		return host, "", nil
 	}
 
 	currentContext := os.Getenv("DOCKER_CONTEXT")
 	if currentContext == "" {
 		cf, err := cliconfig.Load(cliconfig.Dir())
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 		currentContext = cf.CurrentContext
 	}
@@ -549,7 +549,7 @@ func determineDockerHost() (string, error) {
 		// If a docker context is neither specified via the "DOCKER_CONTEXT" environment variable nor via the
 		// $HOME/.docker/config file, then we fall back to connecting to the "default docker host" meant for
 		// the host operating system.
-		return defaultDockerHost, nil
+		return defaultDockerHost, "", nil
 	}
 
 	storeConfig := ctxstore.NewConfig(
@@ -560,19 +560,19 @@ func determineDockerHost() (string, error) {
 	st := ctxstore.New(cliconfig.ContextStoreDir(), storeConfig)
 	md, err := st.GetMetadata(currentContext)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	dockerEP, ok := md.Endpoints[ddocker.DockerEndpoint]
 	if !ok {
-		return "", err
+		return "", "", err
 	}
 	dockerEPMeta, ok := dockerEP.(ddocker.EndpointMeta)
 	if !ok {
-		return "", fmt.Errorf("expected docker.EndpointMeta, got %T", dockerEP)
+		return "", "", fmt.Errorf("expected docker.EndpointMeta, got %T", dockerEP)
 	}
 
 	if dockerEPMeta.Host != "" {
-		return dockerEPMeta.Host, nil
+		return dockerEPMeta.Host, currentContext, nil
 	}
 
 	// We might end up here, if the context was created with the `host` set to an empty value (i.e. '').
@@ -581,5 +581,5 @@ func determineDockerHost() (string, error) {
 	// docker context create foo --docker "host="
 	// ```
 	// In such scenario, we mimic the `docker` cli and try to connect to the "default docker host".
-	return defaultDockerHost, nil
+	return defaultDockerHost, currentContext, nil
 }

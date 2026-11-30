@@ -195,6 +195,9 @@ func (gui *Gui) setInitialViewContent() error {
 
 func (gui *Gui) getInformationContent() string {
 	informationStr := gui.Config.Version
+	if name := gui.DockerCommand.ContextName; name != "" {
+		informationStr += " @" + name
+	}
 	if !gui.g.Mouse {
 		return informationStr
 	}
