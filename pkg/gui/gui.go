@@ -45,6 +45,9 @@ type Gui struct {
 	Mutexes
 
 	Panels Panels
+
+	// One per list, so a slow image list doesn't hold back the container list.
+	refreshers []*coalescedRunner
 }
 
 type Panels struct {
@@ -149,6 +152,23 @@ func NewGui(log *logrus.Entry, dockerCommand *commands.DockerCommand, oSCommand 
 		statusManager: &statusManager{},
 		taskManager:   tasks.NewTaskManager(log, tr),
 		ErrorChan:     errorChan,
+	}
+
+	logErr := func(err error) {
+		if err != nil {
+			gui.Log.Error(err)
+		}
+	}
+	gui.refreshers = []*coalescedRunner{
+		newCoalescedRunner(func() {
+			// Refresh containers/services first, then projects (which depend on
+			// container labels to discover projects).
+			logErr(gui.refreshContainersAndServices())
+			logErr(gui.refreshProject())
+		}),
+		newCoalescedRunner(func() { logErr(gui.reloadVolumes()) }),
+		newCoalescedRunner(func() { logErr(gui.reloadNetworks()) }),
+		newCoalescedRunner(func() { logErr(gui.reloadImages()) }),
 	}
 
 	deadlock.Opts.Disable = !gui.Config.Debug
@@ -296,31 +316,9 @@ func (gui *Gui) updateContainerDetails() error {
 }
 
 func (gui *Gui) refresh() {
-	go func() {
-		// Refresh containers/services first, then projects (which depend on
-		// container labels to discover projects).
-		if err := gui.refreshContainersAndServices(); err != nil {
-			gui.Log.Error(err)
-		}
-		if err := gui.refreshProject(); err != nil {
-			gui.Log.Error(err)
-		}
-	}()
-	go func() {
-		if err := gui.reloadVolumes(); err != nil {
-			gui.Log.Error(err)
-		}
-	}()
-	go func() {
-		if err := gui.reloadNetworks(); err != nil {
-			gui.Log.Error(err)
-		}
-	}()
-	go func() {
-		if err := gui.reloadImages(); err != nil {
-			gui.Log.Error(err)
-		}
-	}()
+	for _, refresher := range gui.refreshers {
+		refresher.Trigger()
+	}
 }
 
 func (gui *Gui) listenForEvents(ctx context.Context, refresh func()) {
@@ -363,6 +361,12 @@ outer:
 			case <-ctx.Done():
 				return
 			case message := <-messageChan:
+				// Health checks run as execs, so a host with health checks sends a
+				// steady stream of exec events. None of them changes anything we list.
+				if isExecEvent(message) {
+					continue
+				}
+
 				// We could be more granular about what events should trigger which refreshes.
 				// At the moment it's pretty efficient though, and it might not be worth
 				// the maintenance burden of mapping specific events to specific refreshes
@@ -375,6 +379,13 @@ outer:
 			}
 		}
 	}
+}
+
+// isExecEvent reports exec_create, exec_start, exec_die and exec_detach. Their
+// actions can carry the command as a suffix, e.g. "exec_start: redis-cli ping".
+func isExecEvent(message events.Message) bool {
+	return message.Type == events.ContainerEventType &&
+		strings.HasPrefix(string(message.Action), "exec_")
 }
 
 // checkForContextChange runs the currently focused panel's 'select' function, simulating the current item having just been selected. This will then trigger a check to see if anything's changed (e.g. a service has a new container) and if so, the appropriate code will run. For example, if you're reading logs from a service and all of a sudden its container changes, this will trigger the 'select' function, which will work out that the context is not different because of the new container, and then it will re-attempt to get the logs, this time for the correct container. This 'context' is stored in the main panel's ObjectKey. I'm using the term 'context' here more broadly than just the different tabs you can view in a panel.
