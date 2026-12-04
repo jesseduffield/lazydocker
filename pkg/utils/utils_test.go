@@ -319,3 +319,12 @@ quux:
 		}
 	}
 }
+
+func TestFormatBytesUnitBoundary(t *testing.T) {
+	assert.EqualValues(t, "1.00kiB", FormatBinaryBytes(1024))
+	assert.EqualValues(t, "1.00MiB", FormatBinaryBytes(1024*1024))
+	assert.EqualValues(t, "1023.00B", FormatBinaryBytes(1023))
+	assert.EqualValues(t, "1.00kB", FormatDecimalBytes(1000))
+	assert.EqualValues(t, "1.00MB", FormatDecimalBytes(1000000))
+	assert.EqualValues(t, "999.00B", FormatDecimalBytes(999))
+}
