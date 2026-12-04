@@ -207,7 +207,7 @@ func FormatBinaryBytes(b int) string {
 	n := float64(b)
 	units := []string{"B", "kiB", "MiB", "GiB", "TiB", "PiB", "EiB", "ZiB", "YiB"}
 	for _, unit := range units {
-		if n > math.Pow(2, 10) {
+		if n >= math.Pow(2, 10) {
 			n /= math.Pow(2, 10)
 		} else {
 			val := fmt.Sprintf("%.2f%s", n, unit)
@@ -224,7 +224,7 @@ func FormatDecimalBytes(b int) string {
 	n := float64(b)
 	units := []string{"B", "kB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"}
 	for _, unit := range units {
-		if n > math.Pow(10, 3) {
+		if n >= math.Pow(10, 3) {
 			n /= math.Pow(10, 3)
 		} else {
 			val := fmt.Sprintf("%.2f%s", n, unit)
