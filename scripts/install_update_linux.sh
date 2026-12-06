@@ -17,8 +17,10 @@ GITHUB_LATEST_VERSION=$(curl -L -s -H 'Accept: application/json' https://github.
 GITHUB_FILE="lazydocker_${GITHUB_LATEST_VERSION//v/}_$(uname -s)_${ARCH}.tar.gz"
 GITHUB_URL="https://github.com/jesseduffield/lazydocker/releases/download/${GITHUB_LATEST_VERSION}/${GITHUB_FILE}"
 
-# install/update the local binary
-curl -L -o lazydocker.tar.gz $GITHUB_URL
-tar xzvf lazydocker.tar.gz lazydocker
-install -Dm 755 lazydocker -t "$DIR"
-rm lazydocker lazydocker.tar.gz
+# install/update the local binary in a temporary directory so running from
+# the destination directory does not extract over the existing binary
+TMP_DIR=$(mktemp -d)
+trap 'rm -rf "$TMP_DIR"' EXIT
+curl -L -o "$TMP_DIR/lazydocker.tar.gz" "$GITHUB_URL"
+tar xzvf "$TMP_DIR/lazydocker.tar.gz" -C "$TMP_DIR" lazydocker
+install -Dm 755 "$TMP_DIR/lazydocker" -t "$DIR"
