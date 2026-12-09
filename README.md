@@ -120,7 +120,7 @@ Automated install/update, don't forget to always verify what you're piping into 
 ```sh
 curl https://raw.githubusercontent.com/jesseduffield/lazydocker/master/scripts/install_update_linux.sh | bash
 ```
-The script installs downloaded binary to `$HOME/.local/bin` directory by default, but it can be changed by setting `DIR` environment variable.
+The script installs the downloaded binary to `$HOME/.local/bin` by default (`/usr/local/bin` when run as root), but it can be changed by setting the `DIR` environment variable. It only uses `sudo` if the destination is not writable by the current user, and it prints a hint if the destination is not in your `PATH`.
 
 ### Go
 
