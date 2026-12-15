@@ -21,7 +21,9 @@ type Volume struct {
 
 // RefreshVolumes gets the volumes and stores them
 func (c *DockerCommand) RefreshVolumes() ([]*Volume, error) {
-	result, err := c.Client.VolumeList(context.Background(), volume.ListOptions{})
+	ctx, cancel := dockerRefreshContext()
+	defer cancel()
+	result, err := c.Client.VolumeList(ctx, volume.ListOptions{})
 	if err != nil {
 		return nil, err
 	}

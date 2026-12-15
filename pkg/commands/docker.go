@@ -29,6 +29,12 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
+const dockerRefreshTimeout = 30 * time.Second
+
+func dockerRefreshContext() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), dockerRefreshTimeout)
+}
+
 const (
 	dockerHostEnvKey = "DOCKER_HOST"
 )
@@ -375,7 +381,9 @@ func (c *DockerCommand) GetContainers(existingContainers []*Container) ([]*Conta
 	c.ContainerMutex.Lock()
 	defer c.ContainerMutex.Unlock()
 
-	containers, err := c.Client.ContainerList(context.Background(), container.ListOptions{All: true})
+	ctx, cancel := dockerRefreshContext()
+	defer cancel()
+	containers, err := c.Client.ContainerList(ctx, container.ListOptions{All: true})
 	if err != nil {
 		return nil, err
 	}
@@ -478,7 +486,9 @@ func (c *DockerCommand) SetContainerDetails(containers []*Container) {
 		ctr := ctr
 		wg.Add(1)
 		go func() {
-			details, err := c.Client.ContainerInspect(context.Background(), ctr.ID)
+			ctx, cancel := dockerRefreshContext()
+			defer cancel()
+			details, err := c.Client.ContainerInspect(ctx, ctr.ID)
 			if err != nil {
 				c.Log.Error(err)
 			} else {
