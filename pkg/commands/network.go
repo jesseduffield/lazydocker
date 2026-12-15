@@ -21,7 +21,9 @@ type Network struct {
 
 // RefreshNetworks gets the networks and stores them
 func (c *DockerCommand) RefreshNetworks() ([]*Network, error) {
-	networks, err := c.Client.NetworkList(context.Background(), network.ListOptions{})
+	ctx, cancel := dockerRefreshContext()
+	defer cancel()
+	networks, err := c.Client.NetworkList(ctx, network.ListOptions{})
 	if err != nil {
 		return nil, err
 	}

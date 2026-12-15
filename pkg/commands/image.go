@@ -92,7 +92,9 @@ func (i *Image) RenderHistory() (string, error) {
 
 // RefreshImages returns a slice of docker images
 func (c *DockerCommand) RefreshImages() ([]*Image, error) {
-	images, err := c.Client.ImageList(context.Background(), image.ListOptions{})
+	ctx, cancel := dockerRefreshContext()
+	defer cancel()
+	images, err := c.Client.ImageList(ctx, image.ListOptions{})
 	if err != nil {
 		return nil, err
 	}
