@@ -60,6 +60,8 @@ gui:
   # containers panel. "long": full words (default), "short": one or two characters,
   # "icon": unicode emoji.
   containerStatusHealthStyle: "long"
+  # When true, a container's "name" label takes precedence over its actual container name.
+  useContainerNameLabel: false
 logs:
   timestamps: false
   since: '60m' # set to '' to show all logs

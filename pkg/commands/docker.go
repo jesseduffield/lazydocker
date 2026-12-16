@@ -406,16 +406,8 @@ func (c *DockerCommand) GetContainers(existingContainers []*Container) ([]*Conta
 		}
 
 		newContainer.Container = ctr
-		// if the container is made with a name label we will use that
-		if name, ok := ctr.Labels["name"]; ok {
-			newContainer.Name = name
-		} else {
-			if len(ctr.Names) > 0 {
-				newContainer.Name = strings.TrimLeft(ctr.Names[0], "/")
-			} else {
-				newContainer.Name = ctr.ID
-			}
-		}
+		useNameLabel := c.Config != nil && c.Config.UserConfig.Gui.UseContainerNameLabel
+		newContainer.Name = resolveContainerName(ctr, useNameLabel)
 		newContainer.ServiceName = ctr.Labels["com.docker.compose.service"]
 		newContainer.ProjectName = ctr.Labels["com.docker.compose.project"]
 		newContainer.ContainerNumber = ctr.Labels["com.docker.compose.container"]
@@ -427,6 +419,23 @@ func (c *DockerCommand) GetContainers(existingContainers []*Container) ([]*Conta
 	c.SetContainerDetails(ownContainers)
 
 	return ownContainers, nil
+}
+
+func resolveContainerName(ctr container.Summary, useNameLabel bool) string {
+	if useNameLabel {
+		if name, ok := ctr.Labels["name"]; ok && name != "" {
+			return name
+		}
+	}
+	if len(ctr.Names) > 0 {
+		if name := strings.TrimLeft(ctr.Names[0], "/"); name != "" {
+			return name
+		}
+	}
+	if name, ok := ctr.Labels["name"]; ok && name != "" {
+		return name
+	}
+	return ctr.ID
 }
 
 // GetServices gets services
