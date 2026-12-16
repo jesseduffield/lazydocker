@@ -120,6 +120,12 @@ type GuiConfig struct {
 	// use legacy behaviour instead.
 	LegacySortContainers bool `yaml:"legacySortContainers,omitempty"`
 
+	// UseContainerNameLabel determines whether a container's "name" label takes
+	// precedence over its actual container name. By default (false), the actual
+	// container name (as shown by `docker ps`) is preferred, falling back to the
+	// "name" label and then the container ID.
+	UseContainerNameLabel bool `yaml:"useContainerNameLabel,omitempty"`
+
 	// If 0.333, then the side panels will be 1/3 of the screen's width
 	SidePanelWidth float64 `yaml:"sidePanelWidth"`
 
@@ -372,6 +378,7 @@ func GetDefaultConfig() UserConfig {
 			ReturnImmediately:          false,
 			WrapMainPanel:              true,
 			LegacySortContainers:       false,
+			UseContainerNameLabel:      false,
 			SidePanelWidth:             0.3333,
 			ShowBottomLine:             true,
 			ExpandFocusedSidePanel:     false,

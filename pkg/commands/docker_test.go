@@ -4,6 +4,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/client"
 	"github.com/jesseduffield/lazydocker/pkg/config"
 	"github.com/stretchr/testify/assert"
@@ -86,6 +87,106 @@ func TestIsProjectScoped(t *testing.T) {
 				Config:                 &config.AppConfig{ProjectName: tc.projectName},
 			}
 			assert.Equal(t, tc.want, c.IsProjectScoped())
+		})
+	}
+}
+
+func TestResolveContainerName(t *testing.T) {
+	cases := []struct {
+		name         string
+		ctr          container.Summary
+		useNameLabel bool
+		want         string
+	}{
+		{
+			name: "default prefers container name over name label",
+			ctr: container.Summary{
+				ID:     "abc123",
+				Names:  []string{"/my-container"},
+				Labels: map[string]string{"name": "rockylinux"},
+			},
+			useNameLabel: false,
+			want:         "my-container",
+		},
+		{
+			name: "default uses container name when no labels",
+			ctr: container.Summary{
+				ID:    "abc123",
+				Names: []string{"/my-container"},
+			},
+			useNameLabel: false,
+			want:         "my-container",
+		},
+		{
+			name: "default falls back to name label when Names is empty",
+			ctr: container.Summary{
+				ID:     "abc123",
+				Names:  []string{},
+				Labels: map[string]string{"name": "custom-label"},
+			},
+			useNameLabel: false,
+			want:         "custom-label",
+		},
+		{
+			name: "default falls back to ID when Names is slash-only and name label is empty",
+			ctr: container.Summary{
+				ID:     "abc123",
+				Names:  []string{"/"},
+				Labels: map[string]string{"name": ""},
+			},
+			useNameLabel: false,
+			want:         "abc123",
+		},
+		{
+			name: "default falls back to ID when Names and labels are empty",
+			ctr: container.Summary{
+				ID: "abc123",
+			},
+			useNameLabel: false,
+			want:         "abc123",
+		},
+		{
+			name: "opt-in prefers non-empty name label over container name",
+			ctr: container.Summary{
+				ID:     "abc123",
+				Names:  []string{"/my-container"},
+				Labels: map[string]string{"name": "custom-label"},
+			},
+			useNameLabel: true,
+			want:         "custom-label",
+		},
+		{
+			name: "opt-in ignores empty name label and uses container name",
+			ctr: container.Summary{
+				ID:     "abc123",
+				Names:  []string{"/my-container"},
+				Labels: map[string]string{"name": ""},
+			},
+			useNameLabel: true,
+			want:         "my-container",
+		},
+		{
+			name: "opt-in falls back to container name when name label missing",
+			ctr: container.Summary{
+				ID:    "abc123",
+				Names: []string{"/my-container"},
+			},
+			useNameLabel: true,
+			want:         "my-container",
+		},
+		{
+			name: "opt-in falls back to ID when Names and labels are empty",
+			ctr: container.Summary{
+				ID: "abc123",
+			},
+			useNameLabel: true,
+			want:         "abc123",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, resolveContainerName(tc.ctr, tc.useNameLabel))
 		})
 	}
 }
