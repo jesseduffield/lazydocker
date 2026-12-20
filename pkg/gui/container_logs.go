@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/docker/docker/api/types/container"
+	timetypes "github.com/docker/docker/api/types/time"
 	"github.com/docker/docker/pkg/stdcopy"
 	"github.com/fatih/color"
 	"github.com/jesseduffield/lazydocker/pkg/commands"
@@ -37,7 +38,13 @@ func (gui *Gui) renderContainerLogsToMainAux(container *commands.Container, ctx 
 
 	mainView := gui.Views.Main
 
-	if err := gui.writeContainerLogs(container, ctx, mainView); err != nil {
+	if clearedAt, ok := gui.logsClearedAtFor(container.ID); ok {
+		// hint for quiet or exited containers, which would otherwise show a blank tab
+		hint := fmt.Sprintf(gui.Tr.LogsClearedAt, clearedAt.Format("15:04:05 MST"))
+		fmt.Fprintln(mainView, utils.ColoredString(hint, color.FgHiBlack))
+	}
+
+	if err := gui.writeContainerLogs(container, ctx, mainView, gui.logsSinceForMainView(container)); err != nil {
 		gui.Log.Error(err)
 	}
 
@@ -85,7 +92,7 @@ func (gui *Gui) renderLogsToStdout(container *commands.Container) {
 		}
 	}()
 
-	if err := gui.writeContainerLogs(container, ctx, os.Stdout); err != nil {
+	if err := gui.writeContainerLogs(container, ctx, os.Stdout, gui.Config.UserConfig.Logs.Since); err != nil {
 		gui.Log.Error(err)
 		return
 	}
@@ -104,12 +111,12 @@ func (gui *Gui) promptToReturn() {
 	}
 }
 
-func (gui *Gui) writeContainerLogs(ctr *commands.Container, ctx context.Context, writer io.Writer) error {
+func (gui *Gui) writeContainerLogs(ctr *commands.Container, ctx context.Context, writer io.Writer, since string) error {
 	readCloser, err := gui.DockerCommand.Client.ContainerLogs(ctx, ctr.ID, container.LogsOptions{
 		ShowStdout: true,
 		ShowStderr: true,
 		Timestamps: gui.Config.UserConfig.Logs.Timestamps,
-		Since:      gui.Config.UserConfig.Logs.Since,
+		Since:      since,
 		Tail:       gui.Config.UserConfig.Logs.Tail,
 		Follow:     true,
 	})
@@ -149,4 +156,109 @@ func (gui *Gui) writeContainerLogs(ctr *commands.Container, ctx context.Context,
 	}
 
 	return nil
+}
+
+// logsClearedAtFor returns when the given container's logs were last cleared.
+func (gui *Gui) logsClearedAtFor(id string) (time.Time, bool) {
+	gui.Mutexes.LogsClearedAtMutex.Lock()
+	defer gui.Mutexes.LogsClearedAtMutex.Unlock()
+
+	clearedAt, ok := gui.logsClearedAt[id]
+	return clearedAt, ok
+}
+
+// logsSinceForMainView returns the 'since' value to use when streaming a
+// container's logs into the main view: the user's configured value, unless the
+// logs were cleared more recently than that, in which case the clear time.
+func (gui *Gui) logsSinceForMainView(ctr *commands.Container) string {
+	clearedAt, ok := gui.logsClearedAtFor(ctr.ID)
+	return logsSince(gui.Config.UserConfig.Logs.Since, clearedAt, ok, time.Now())
+}
+
+func logsSince(configured string, clearedAt time.Time, cleared bool, now time.Time) string {
+	if !cleared {
+		return configured
+	}
+
+	clearedSince := formatLogsTimestamp(clearedAt)
+	if configured == "" {
+		return clearedSince
+	}
+
+	configuredTs, err := timetypes.GetTimestamp(configured, now)
+	if err != nil {
+		return clearedSince
+	}
+	configuredSecs, configuredNanos, err := timetypes.ParseTimestamps(configuredTs, 0)
+	if err != nil {
+		return clearedSince
+	}
+
+	if time.Unix(configuredSecs, configuredNanos).After(clearedAt) {
+		return configured
+	}
+
+	return clearedSince
+}
+
+func formatLogsTimestamp(t time.Time) string {
+	return fmt.Sprintf("%d.%09d", t.Unix(), t.Nanosecond())
+}
+
+// containerForLogs returns the container whose logs the given side panel would
+// render in the main view, if that panel is currently on its logs tab.
+func (gui *Gui) containerForLogs(viewName string) (*commands.Container, bool) {
+	switch viewName {
+	case gui.Views.Containers.Name():
+		if gui.Panels.Containers.ContextState.GetCurrentMainTab().Key != "logs" {
+			return nil, false
+		}
+		ctr, err := gui.Panels.Containers.GetSelectedItem()
+		if err != nil {
+			return nil, false
+		}
+		return ctr, true
+	case gui.Views.Services.Name():
+		if gui.Panels.Services.ContextState.GetCurrentMainTab().Key != "logs" {
+			return nil, false
+		}
+		service, err := gui.Panels.Services.GetSelectedItem()
+		if err != nil || service.Container == nil {
+			return nil, false
+		}
+		return service.Container, true
+	}
+
+	return nil, false
+}
+
+// handleClearLogs clears the logs shown in the main view for the selected
+// container or service. The clear persists for the rest of the session: when
+// the logs are rendered again only lines written after the clear are shown.
+func (gui *Gui) handleClearLogs() error {
+	if gui.popupPanelFocused() {
+		return nil
+	}
+
+	viewName := gui.currentViewName()
+	if viewName == gui.Views.Main.Name() {
+		// the main view shows the logs of whichever side panel focused it
+		viewName = gui.currentSideViewName()
+	}
+
+	ctr, ok := gui.containerForLogs(viewName)
+	if !ok {
+		return nil
+	}
+
+	gui.Mutexes.LogsClearedAtMutex.Lock()
+	gui.logsClearedAt[ctr.ID] = time.Now()
+	gui.Mutexes.LogsClearedAtMutex.Unlock()
+
+	// restart the logs stream so that it picks up the new 'since' value
+	gui.State.Panels.Main.ObjectKey = ""
+	if viewName == gui.Views.Containers.Name() {
+		return gui.Panels.Containers.HandleSelect()
+	}
+	return gui.Panels.Services.HandleSelect()
 }

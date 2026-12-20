@@ -45,6 +45,12 @@ type Gui struct {
 	Mutexes
 
 	Panels Panels
+
+	// maps a container ID to the time its logs were last cleared via the
+	// clear-logs keybinding, so that re-rendering the logs (e.g. after switching
+	// to another container and back) only shows logs from after that point.
+	// Guarded by Mutexes.LogsClearedAtMutex.
+	logsClearedAt map[string]time.Time
 }
 
 type Panels struct {
@@ -60,6 +66,8 @@ type Panels struct {
 type Mutexes struct {
 	SubprocessMutex deadlock.Mutex
 	ViewStackMutex  deadlock.Mutex
+
+	LogsClearedAtMutex deadlock.Mutex
 }
 
 type mainPanelState struct {
@@ -149,6 +157,8 @@ func NewGui(log *logrus.Entry, dockerCommand *commands.DockerCommand, oSCommand 
 		statusManager: &statusManager{},
 		taskManager:   tasks.NewTaskManager(log, tr),
 		ErrorChan:     errorChan,
+
+		logsClearedAt: map[string]time.Time{},
 	}
 
 	deadlock.Opts.Disable = !gui.Config.Debug

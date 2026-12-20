@@ -129,6 +129,8 @@ type TranslationSet struct {
 	LcNextScreenMode string
 	LcPrevScreenMode string
 	FilterPrompt     string
+	ClearLogs        string
+	LogsClearedAt    string
 
 	FocusProjects   string
 	FocusServices   string
@@ -272,6 +274,8 @@ func englishSet() TranslationSet {
 		LcNextScreenMode: "next screen mode (normal/half/fullscreen)",
 		LcPrevScreenMode: "prev screen mode",
 		FilterPrompt:     "filter",
+		ClearLogs:        "clear logs",
+		LogsClearedAt:    "logs cleared at %s",
 
 		FocusProjects:   "focus projects panel",
 		FocusServices:   "focus services panel",
