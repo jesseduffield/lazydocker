@@ -30,6 +30,8 @@ func (b *Binding) GetKey() string {
 
 	// special keys
 	switch key {
+	case 12:
+		return "ctrl+l"
 	case 27:
 		return "esc"
 	case 13:
@@ -263,6 +265,13 @@ func (gui *Gui) GetInitialKeybindings() []*Binding {
 			Description: gui.Tr.OpenInBrowser,
 		},
 		{
+			ViewName:    "containers",
+			Key:         gocui.KeyCtrlL,
+			Modifier:    gocui.ModNone,
+			Handler:     wrappedHandler(gui.handleClearLogs),
+			Description: gui.Tr.ClearLogs,
+		},
+		{
 			ViewName:    "services",
 			Key:         'u',
 			Modifier:    gocui.ModNone,
@@ -368,6 +377,13 @@ func (gui *Gui) GetInitialKeybindings() []*Binding {
 			Description: gui.Tr.OpenInBrowser,
 		},
 		{
+			ViewName:    "services",
+			Key:         gocui.KeyCtrlL,
+			Modifier:    gocui.ModNone,
+			Handler:     wrappedHandler(gui.handleClearLogs),
+			Description: gui.Tr.ClearLogs,
+		},
+		{
 			ViewName:    "images",
 			Key:         'c',
 			Modifier:    gocui.ModNone,
@@ -436,6 +452,13 @@ func (gui *Gui) GetInitialKeybindings() []*Binding {
 			Modifier:    gocui.ModNone,
 			Handler:     gui.handleExitMain,
 			Description: gui.Tr.Return,
+		},
+		{
+			ViewName:    "main",
+			Key:         gocui.KeyCtrlL,
+			Modifier:    gocui.ModNone,
+			Handler:     wrappedHandler(gui.handleClearLogs),
+			Description: gui.Tr.ClearLogs,
 		},
 		{
 			ViewName: "main",
