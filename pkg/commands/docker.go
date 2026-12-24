@@ -381,6 +381,7 @@ func (c *DockerCommand) GetContainers(existingContainers []*Container) ([]*Conta
 	}
 
 	ownContainers := make([]*Container, len(containers))
+	containersToInspect := make([]*Container, 0, len(containers))
 
 	for i, ctr := range containers {
 		var newContainer *Container
@@ -391,6 +392,11 @@ func (c *DockerCommand) GetContainers(existingContainers []*Container) ([]*Conta
 				newContainer = existingContainer
 				break
 			}
+		}
+
+		needsDetails := newContainer == nil || !newContainer.DetailsLoaded()
+		if !needsDetails {
+			needsDetails = newContainer.Container.State != ctr.State || newContainer.Container.Status != ctr.Status
 		}
 
 		// initialise the container if it's completely new
@@ -422,9 +428,12 @@ func (c *DockerCommand) GetContainers(existingContainers []*Container) ([]*Conta
 		newContainer.OneOff = ctr.Labels["com.docker.compose.oneoff"] == "True"
 
 		ownContainers[i] = newContainer
+		if needsDetails {
+			containersToInspect = append(containersToInspect, newContainer)
+		}
 	}
 
-	c.SetContainerDetails(ownContainers)
+	c.SetContainerDetails(containersToInspect)
 
 	return ownContainers, nil
 }
