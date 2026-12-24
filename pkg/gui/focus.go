@@ -44,6 +44,8 @@ func (gui *Gui) switchFocusAux(newView *gocui.View) error {
 		return err
 	}
 
+	gui.updateMouseCapture(newView.Name())
+
 	gui.g.Cursor = newView.Editable
 
 	if err := gui.renderPanelOptions(); err != nil {
@@ -64,6 +66,25 @@ func (gui *Gui) switchFocusAux(newView *gocui.View) error {
 	}
 
 	return gui.newLineFocused(newView)
+}
+
+func (gui *Gui) updateMouseCapture(viewName string) {
+	if gui.Config.UserConfig.Gui.IgnoreMouseEvents {
+		return
+	}
+
+	if viewName == "main" {
+		if gui.g.Mouse {
+			gui.g.Mouse = false
+			gocui.Screen.DisableMouse()
+		}
+		return
+	}
+
+	if !gui.g.Mouse {
+		gui.g.Mouse = true
+		gocui.Screen.EnableMouse()
+	}
 }
 
 func (gui *Gui) returnFocus() error {
