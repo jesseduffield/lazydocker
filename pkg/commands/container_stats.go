@@ -138,9 +138,12 @@ type ContainerStats struct {
 func (s *ContainerStats) CalculateContainerCPUPercentage() float64 {
 	cpuUsageDelta := s.CPUStats.CPUUsage.TotalUsage - s.PrecpuStats.CPUUsage.TotalUsage
 	cpuTotalUsageDelta := s.CPUStats.SystemCPUUsage - s.PrecpuStats.SystemCPUUsage
+	if cpuTotalUsageDelta <= 0 || cpuUsageDelta <= 0 {
+		return 0
+	}
 
-	value := float64(cpuUsageDelta*100) / float64(cpuTotalUsageDelta)
-	if math.IsNaN(value) {
+	value := float64(cpuUsageDelta) * 100.0 / float64(cpuTotalUsageDelta)
+	if math.IsNaN(value) || math.IsInf(value, 0) {
 		return 0
 	}
 	return value
@@ -148,8 +151,12 @@ func (s *ContainerStats) CalculateContainerCPUPercentage() float64 {
 
 // CalculateContainerMemoryUsage calculates the memory usage of the container as a percent of total available memory
 func (s *ContainerStats) CalculateContainerMemoryUsage() float64 {
-	value := float64(s.MemoryStats.Usage*100) / float64(s.MemoryStats.Limit)
-	if math.IsNaN(value) {
+	if s.MemoryStats.Limit <= 0 || s.MemoryStats.Usage <= 0 {
+		return 0
+	}
+
+	value := float64(s.MemoryStats.Usage) * 100.0 / float64(s.MemoryStats.Limit)
+	if math.IsNaN(value) || math.IsInf(value, 0) {
 		return 0
 	}
 	return value
@@ -165,16 +172,23 @@ func (c *Container) appendStats(stats *RecordedStats, maxDuration time.Duration)
 
 // eraseOldHistory removes any history before the user-specified max duration
 func (c *Container) eraseOldHistory(maxDuration time.Duration) {
-	if maxDuration == 0 {
+	if maxDuration <= 0 {
 		return
 	}
 
 	for i, stat := range c.StatHistory {
 		if time.Since(stat.RecordedAt) < maxDuration {
-			c.StatHistory = c.StatHistory[i:]
+			if i > 0 {
+				remaining := copy(c.StatHistory, c.StatHistory[i:])
+				clear(c.StatHistory[remaining:])
+				c.StatHistory = c.StatHistory[:remaining]
+			}
 			return
 		}
 	}
+
+	clear(c.StatHistory)
+	c.StatHistory = c.StatHistory[:0]
 }
 
 func (c *Container) GetLastStats() (*RecordedStats, bool) {
