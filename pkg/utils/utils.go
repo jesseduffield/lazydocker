@@ -145,7 +145,7 @@ func Max(x, y int) int {
 
 // RenderTable takes an array of string arrays and returns a table containing the values
 func RenderTable(rows [][]string) (string, error) {
-	if len(rows) == 0 {
+	if len(rows) == 0 || len(rows[0]) == 0 {
 		return "", nil
 	}
 	if !displayArraysAligned(rows) {
