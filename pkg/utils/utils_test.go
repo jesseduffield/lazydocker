@@ -319,3 +319,29 @@ quux:
 		}
 	}
 }
+
+func TestApplyTemplate_PreservesCommandCharacters(t *testing.T) {
+	command := `docker compose -f my&app/docker-compose'1".yml logs`
+	actual := ApplyTemplate(command, struct{}{})
+	assert.Equal(t, command, actual)
+}
+
+func TestApplyTemplate_InvalidSyntaxReturnsTemplate(t *testing.T) {
+	command := "docker start {{"
+	var actual string
+	assert.NotPanics(t, func() {
+		actual = ApplyTemplate(command, struct{}{})
+	})
+	assert.Equal(t, command, actual)
+}
+
+func TestApplyTemplate_ExecuteErrorDoesNotReturnPartialOutput(t *testing.T) {
+	command := "docker start {{.Missing}}"
+	actual := ApplyTemplate(command, struct{}{})
+	assert.Equal(t, command, actual)
+}
+
+func TestApplyTemplate_SubstitutesFields(t *testing.T) {
+	actual := ApplyTemplate("docker logs {{.Container}}", struct{ Container string }{Container: "abc"})
+	assert.Equal(t, "docker logs abc", actual)
+}

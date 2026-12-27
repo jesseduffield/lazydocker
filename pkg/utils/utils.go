@@ -4,12 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"html/template"
 	"io"
 	"math"
 	"regexp"
 	"sort"
 	"strings"
+	"text/template"
 	"time"
 
 	"github.com/go-errors/errors"
@@ -238,8 +238,16 @@ func FormatDecimalBytes(b int) string {
 }
 
 func ApplyTemplate(str string, object interface{}) string {
+	tmpl, err := template.New("").Parse(str)
+	if err != nil {
+		return str
+	}
+
 	var buf bytes.Buffer
-	_ = template.Must(template.New("").Parse(str)).Execute(&buf, object)
+	if err := tmpl.Execute(&buf, object); err != nil {
+		return str
+	}
+
 	return buf.String()
 }
 
