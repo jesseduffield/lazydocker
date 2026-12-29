@@ -587,6 +587,22 @@ func (gui *Gui) GetInitialKeybindings() []*Binding {
 		}
 	}
 
+	// Register each panel shortcut once, after the menu's own navigation keys.
+	// Global bindings already work in the menu.
+	shortcuts := make(map[rune]bool)
+	for _, binding := range bindings {
+		key := binding.menuShortcut()
+		if key == 0 || shortcuts[key] {
+			continue
+		}
+		shortcuts[key] = true
+		bindings = append(bindings, &Binding{
+			ViewName: "menu",
+			Key:      key,
+			Handler:  wrappedHandler(func() error { return gui.handleMenuShortcut(key) }),
+		})
+	}
+
 	return bindings
 }
 

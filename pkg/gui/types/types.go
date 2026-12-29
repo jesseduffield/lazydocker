@@ -1,7 +1,8 @@
 package types
 
 type MenuItem struct {
-	Label string
+	Label    string
+	Shortcut rune
 
 	// alternative to Label. Allows specifying columns which will be auto-aligned
 	LabelColumns []string
