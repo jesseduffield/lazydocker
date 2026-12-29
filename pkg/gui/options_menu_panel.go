@@ -47,6 +47,14 @@ func (gui *Gui) getBindings(v *gocui.View) []*Binding {
 	return append(bindingsPanel, bindingsGlobal...)
 }
 
+func (binding *Binding) menuShortcut() rune {
+	if binding.ViewName == "" || binding.Description == "" || binding.Modifier != gocui.ModNone {
+		return 0
+	}
+	key, _ := binding.Key.(rune)
+	return key
+}
+
 func (gui *Gui) handleCreateOptionsMenu(g *gocui.Gui, v *gocui.View) error {
 	if gui.isPopupPanel(v.Name()) {
 		return nil
@@ -55,6 +63,7 @@ func (gui *Gui) handleCreateOptionsMenu(g *gocui.Gui, v *gocui.View) error {
 	menuItems := lo.Map(gui.getBindings(v), func(binding *Binding, _ int) *types.MenuItem {
 		return &types.MenuItem{
 			LabelColumns: []string{binding.GetKey(), binding.Description},
+			Shortcut:     binding.menuShortcut(),
 			OnPress: func() error {
 				if binding.Key == nil {
 					return nil
@@ -70,4 +79,16 @@ func (gui *Gui) handleCreateOptionsMenu(g *gocui.Gui, v *gocui.View) error {
 		Items:      menuItems,
 		HideCancel: true,
 	})
+}
+
+func (gui *Gui) handleMenuShortcut(key rune) error {
+	if !gui.Views.Menu.Visible || gui.g.CurrentView() != gui.Views.Menu {
+		return nil
+	}
+	for _, item := range gui.Panels.Menu.List.GetItems() {
+		if item.Shortcut == key {
+			return gui.onMenuPress(item)
+		}
+	}
+	return nil
 }
