@@ -319,3 +319,24 @@ quux:
 		}
 	}
 }
+
+func TestSafeTruncate(t *testing.T) {
+	type scenario struct {
+		str      string
+		limit    int
+		expected string
+	}
+
+	scenarios := []scenario{
+		{"hello", -1, ""},
+		{"hello", 0, ""},
+		{"hello", 3, "hel"},
+		{"hello", 5, "hello"},
+		{"hello", 10, "hello"},
+		{"", -1, ""},
+	}
+
+	for _, s := range scenarios {
+		assert.Equal(t, s.expected, SafeTruncate(s.str, s.limit))
+	}
+}
