@@ -351,6 +351,9 @@ func CloseMany(closers []io.Closer) error {
 }
 
 func SafeTruncate(str string, limit int) string {
+	if limit <= 0 {
+		return ""
+	}
 	if len(str) > limit {
 		return str[0:limit]
 	} else {
